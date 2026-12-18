@@ -1,7 +1,7 @@
 # Maintainer: HKHOP <muhaiman740@gmail.com>
 pkgname=printhub
-pkgver=0.1.0
-pkgrel=2
+pkgver=0.1.1
+pkgrel=1
 pkgdesc="One-window printer hub: list/set CUPS printers, print docs/images/PDFs, scan via SANE"
 arch=('any')
 url="https://github.com/HKHOP/printhub"
@@ -10,7 +10,7 @@ depends=('python' 'python-pyqt6' 'pillow' 'cups' 'poppler' 'ghostscript' 'sane')
 optdepends=('sane-airscan: network (AirScan/eSCL) scanners'
             'cups-pdf: print-to-PDF virtual printer')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/HKHOP/printhub/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('bd805527601a20f8073d28dda69f398f14f121fc19087d9811b96bacec3ce96d')
+sha256sums=('958deacfd008a7b5e897dbd9a525e9a6e0b58030635477d60c210f8c5876a082')
 
 package() {
   cd "$srcdir/$pkgname-$pkgver"
