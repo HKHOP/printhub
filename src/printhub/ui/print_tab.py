@@ -1,0 +1,177 @@
+"""Print tab: files in, printed pages out — with the blank-PDF fix built in."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from PyQt6.QtCore import QThread, Qt
+from PyQt6.QtGui import QIcon
+from PyQt6.QtWidgets import (
+    QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QListWidget,
+    QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+)
+
+from ..core import cups
+from .workers import PrintWorker
+
+FILE_FILTER = (
+    "Printable files (*.pdf *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff "
+    "*.txt *.ps *.eps);;PDF files (*.pdf);;Images (*.png *.jpg *.jpeg "
+    "*.bmp *.gif *.tif *.tiff);;Text files (*.txt);;All files (*)"
+)
+
+MEDIA_CHOICES = [
+    ("A4", "A4"),
+    ("A4 (borderless)", "A4.Borderless"),
+    ("Letter", "Letter"),
+    ("Legal", "Legal"),
+    ("A5", "A5"),
+    ("Photo 4×6 (borderless)", "4x6.Borderless"),
+]
+
+
+class PrintTab(QWidget):
+    def __init__(self, status):
+        super().__init__()
+        self._status = status
+        self._thread: QThread | None = None
+        self._worker: PrintWorker | None = None
+
+        layout = QVBoxLayout(self)
+        layout.addWidget(self._files_box())
+        layout.addWidget(self._options_box())
+        self.btn_print = QPushButton(QIcon.fromTheme("document-print"), "Print")
+        self.btn_print.setMinimumHeight(40)
+        self.btn_print.clicked.connect(self.start_printing)
+        layout.addWidget(self.btn_print)
+
+    # -- files ------------------------------------------------------------
+    def _files_box(self) -> QWidget:
+        box = QWidget()
+        lay = QVBoxLayout(box)
+        self.file_list = QListWidget()
+        self.file_list.setAcceptDrops(True)
+        self.file_list.setDragDropMode(QListWidget.DragDropMode.InternalMove)
+        lay.addWidget(self.file_list)
+        row = QHBoxLayout()
+        b_add = QPushButton(QIcon.fromTheme("document-open"), "Add Files…")
+        b_remove = QPushButton(QIcon.fromTheme("list-remove"), "Remove Selected")
+        b_clear = QPushButton("Clear")
+        b_add.clicked.connect(self.add_files)
+        b_remove.clicked.connect(
+            lambda: [self.file_list.takeItem(r) for r in
+                     sorted((i.row() for i in self.file_list.selectedItems()), reverse=True)])
+        b_clear.clicked.connect(self.file_list.clear)
+        for b in (b_add, b_remove, b_clear):
+            row.addWidget(b)
+        lay.addLayout(row)
+        return box
+
+    def dragEnterEvent(self, event):
+        if event.mimeData().hasUrls():
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):
+        for url in event.mimeData().urls():
+            if url.isLocalFile():
+                self.file_list.addItem(url.toLocalFile())
+        event.acceptProposedAction()
+
+    def add_files(self):
+        paths, _ = QFileDialog.getOpenFileNames(self, "Select files to print", "", FILE_FILTER)
+        for p in paths:
+            self.file_list.addItem(p)
+
+    # -- options ----------------------------------------------------------
+    def _options_box(self) -> QWidget:
+        box = QWidget()
+        form = QFormLayout(box)
+
+        self.dest_combo = QComboBox()
+        self.refresh_printers()
+        form.addRow("Printer:", self.dest_combo)
+
+        self.copies_spin = QSpinBox()
+        self.copies_spin.setRange(1, 99)
+        form.addRow("Copies:", self.copies_spin)
+
+        self.color_combo = QComboBox()
+        self.color_combo.addItems(["Color", "Black & white"])
+        form.addRow("Color:", self.color_combo)
+
+        self.media_combo = QComboBox()
+        for label, value in MEDIA_CHOICES:
+            self.media_combo.addItem(label, value)
+        form.addRow("Paper size:", self.media_combo)
+
+        self.fit_check = QCheckBox("Fit to page")
+        self.fit_check.setChecked(True)
+        form.addRow("", self.fit_check)
+
+        self.render_check = QCheckBox("Print PDFs as rendered images (fixes blank-page PDFs)")
+        self.render_check.setChecked(True)
+        self.render_check.setToolTip(
+            "Some PDFs come out blank through CUPS's PDF filter. Rendering each "
+            "page to an image first always works.")
+        form.addRow("", self.render_check)
+
+        self.reverse_check = QCheckBox("Reverse order (face-up tray: first page ends on top)")
+        self.reverse_check.setChecked(True)
+        form.addRow("", self.reverse_check)
+
+        return box
+
+    def refresh_printers(self):
+        current = self.dest_combo.currentText()
+        self.dest_combo.clear()
+        names = [p.name for p in cups.list_printers()]
+        default = cups.default_printer_name()
+        self.dest_combo.addItems(names)
+        if current in names:
+            self.dest_combo.setCurrentText(current)
+        elif default in names:
+            self.dest_combo.setCurrentText(default)
+
+    # -- printing ---------------------------------------------------------
+    def start_printing(self):
+        files = [self.file_list.item(i).text() for i in range(self.file_list.count())]
+        dest = self.dest_combo.currentText()
+        if not files:
+            QMessageBox.information(self, "Nothing to print", "Add at least one file first.")
+            return
+        if not dest:
+            QMessageBox.information(self, "No printer", "No printer selected. Add one in the Printers tab.")
+            return
+        media = self.media_combo.currentData()
+        self.btn_print.setEnabled(False)
+        self.btn_print.setText("Printing…")
+        self._worker = PrintWorker(
+            files=files, destination=dest,
+            copies=self.copies_spin.value(),
+            color=self.color_combo.currentText() == "Color",
+            media=media, fit_to_page=self.fit_check.isChecked(),
+            render_pdfs=self.render_check.isChecked(),
+            reverse_order=self.reverse_check.isChecked())
+        self._thread = QThread()
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self._on_done)
+        self._worker.failed.connect(self._on_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.start()
+        self._status(f"Sending {len(files)} file(s) to {dest}…")
+
+    def _reset_button(self):
+        self.btn_print.setEnabled(True)
+        self.btn_print.setText("Print")
+
+    def _on_done(self, result: str):
+        self._reset_button()
+        self._status(f"Printed: {result}")
+        QMessageBox.information(self, "PrintHub", f"Sent to printer.\n{result}")
+
+    def _on_failed(self, error: str):
+        self._reset_button()
+        self._status("Printing failed.")
+        QMessageBox.critical(self, "Print failed", error)

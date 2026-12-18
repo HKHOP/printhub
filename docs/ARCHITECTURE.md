@@ -10,7 +10,8 @@ blank-output PDFs).
 ```
 ┌──────────────────────────────────────────────┐
 │  UI  (src/printhub/ui/)                      │
-│  GTK4 + Libadwaita, one window, 4 tabs:      │
+│  Qt6 Widgets (PyQt6) + Breeze style/icons,   │
+│  one window, 4 tabs:                         │
 │  Printers │ Print │ Jobs │ Scan              │
 └──────────────┬───────────────────────────────┘
                │  plain python calls + signals
@@ -71,3 +72,6 @@ Preferences (last-used options) may land in `~/.config/printhub/` later.
 - GitHub repo `HKHOP/printhub` — source of truth, issues, releases.
 - Flatpak/AppImage: possible later, **not** in v0.1 (both complicate
   access to the host CUPS/SANE sockets).
+- GUI toolkit note: switched from the originally planned GTK4/Libadwaita
+  to Qt6/PyQt6 at the author's request — KDE/Breeze look is the point;
+  it also runs fine elsewhere (Fusion fallback style).

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=PrintHub
+GenericName=Printer Hub
+Comment=Manage printers, print documents and images, and scan — in one window
+Exec=printhub
+Icon=printer
+Terminal=false
+Categories=Graphics;Utility;
+Keywords=printer;print;cups;scan;scanner;sane;pdf;canon;
+StartupNotify=true

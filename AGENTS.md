@@ -15,12 +15,18 @@ Key facts / decisions:
   render with `pdftoppm -r 200` and print images
   (`-o media=A4.Borderless -o fit-to-page`). Face-up trays reverse order —
   flip pages in the app.
-- Stack stays thin: Python + GTK4, wraps `lp`/`lpstat`, `pdftoppm`,
-  Ghostscript, `scanimage`. No CUPS/SANE reimplementation.
+- Stack stays thin: Python + **Qt6/PyQt6 with Breeze style/icons**
+  (KDE look was the author's explicit request; switched from planned
+  GTK4), wraps `lp`/`lpstat`, `pdftoppm`, Ghostscript, `scanimage`.
+  No CUPS/SANE reimplementation. AUR dep: `python-pyqt6` (+ `pillow`).
 - Publish plan: GitHub `HKHOP/printhub` + AUR `printhub`
   (`packaging/aur/PKGBUILD` stub). License MIT (to confirm at release).
 - Structure: `src/printhub/{core,ui}/`, `docs/`, `packaging/aur/`, `tests/`.
   See `docs/ARCHITECTURE.md` and `docs/ROADMAP.md`.
 - Dev machine: CachyOS, KDE Plasma 6, GTX 1650. Scanner backend:
   `sane` + `sane-airscan` installed 2026-12-18 (network eSCL scan pending
-  printer-side check).
+  printer-side check; printer was powered off during v0.1 dev).
+- v0.1.0 implemented 2026-12-18: all four tabs (Printers/Print/Jobs/Scan),
+  background workers, smoke test via `PRINTHUB_SMOKE_TEST=1` +
+  `QT_QPA_PLATFORM=offscreen`. Local run needs `python-pyqt6`
+  (system) or a venv with PyQt6 (dev `.venv/`, gitignored).

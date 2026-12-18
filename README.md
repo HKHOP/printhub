@@ -24,16 +24,17 @@ simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
   pages to images (`pdftoppm`) and prints those — with reversed page order
   on face-up trays handled for you.
 
-## Features (v0.1 target)
+## Features (v0.1)
 
-- [ ] **Printers tab** — all CUPS queues with state; set default in one click;
+- [x] **Printers tab** — all CUPS queues with state; set default in one click;
       add/delete queues (driverless *IPP Everywhere*, automatic broken-`ipps`
       fallback)
-- [ ] **Print tab** — pick files (PDF, images, text), copies, color/B&W,
+- [x] **Print tab** — pick files (PDF, images, text), copies, color/B&W,
       A4 / **A4 Borderless**, fit-to-page; PDF-as-images smart fallback
-- [ ] **Jobs tab** — live queue with progress; cancel jobs
-- [ ] **Scan tab** — scan via SANE (AirScan/eSCL), preview, save PNG/PDF
-- [ ] Works on any CUPS + SANE system, KDE or GNOME
+- [x] **Jobs tab** — live queue; cancel jobs
+- [x] **Scan tab** — scan via SANE (AirScan/eSCL), preview, save PNG/PDF
+- [x] Works on any CUPS + SANE system, KDE or GNOME — Qt6/Breeze styling
+      so it looks native on KDE
 
 ## Requirements
 
@@ -43,7 +44,8 @@ simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
 | `poppler` | `pdftoppm` PDF rendering |
 | `ghostscript` | CUPS raster filter |
 | `sane` + `sane-airscan` | scanning (`scanimage`) |
-| `python-gobject`, `gtk4`, `libadwaita` | GUI |
+| `python-pyqt6`, `breeze` | GUI (Qt6; Breeze style/icons on KDE) |
+| `pillow` | scan → PDF conversion |
 
 ## Install
 
@@ -55,10 +57,18 @@ paru -S printhub        # or yay -S printhub
 
 ### From source (current — until the AUR package lands)
 
+On Arch/CachyOS:
+
+```sh
+sudo pacman -S --needed python-pyqt6 pillow
+```
+
+Then:
+
 ```sh
 git clone https://github.com/HKHOP/printhub.git
 cd printhub
-python -m printhub            # or: ./printhub (launcher after `make install`)
+PYTHONPATH=src python -m printhub
 ```
 
 ## Usage
@@ -71,9 +81,8 @@ python -m printhub            # or: ./printhub (launcher after `make install`)
 
 ## Project status
 
-Structure-first development — see [`docs/ROADMAP.md`](docs/ROADMAP.md).
-Milestone 1: Print tab + Printers tab on a real Canon G3060.
-No code has been committed yet by design; the skeleton lands next.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md). v0.1.0 ships all four tabs;
+developed and smoke-tested on a real Canon G3060 (CachyOS, KDE Plasma 6).
 
 ## License
 
