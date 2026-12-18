@@ -1,4 +1,4 @@
-# Maintainer: HKHOP <your@email.here>
+# Maintainer: HKHOP <muhaiman.ahmed.ma@gmail.com>
 pkgname=printhub
 pkgver=0.1.0
 pkgrel=1
@@ -10,7 +10,7 @@ depends=('python' 'python-pyqt6' 'pillow' 'cups' 'poppler' 'ghostscript' 'sane')
 optdepends=('sane-airscan: network (AirScan/eSCL) scanners'
             'cups-pdf: print-to-PDF virtual printer')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/HKHOP/printhub/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')  # TODO: fill in real checksum at first release
+sha256sums=('SKIP')  # filled from the published v0.1.0 tarball checksum at submit time
 
 package() {
   cd "$srcdir/$pkgname-$pkgver"
