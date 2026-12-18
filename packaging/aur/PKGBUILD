@@ -15,7 +15,10 @@ sha256sums=('958deacfd008a7b5e897dbd9a525e9a6e0b58030635477d60c210f8c5876a082')
 package() {
   cd "$srcdir/$pkgname-$pkgver"
   mkdir -p "$pkgdir/usr/bin"
-  python -m pip install --no-deps --target="$pkgdir/usr/lib/python3/site-packages" .
+  # No pip/setup.py in the build env: copy the package tree directly.
+  mkdir -p "$pkgdir/usr/lib/python3/site-packages"
+  cp -r src/printhub "$pkgdir/usr/lib/python3/site-packages/printhub"
+  find "$pkgdir/usr/lib/python3/site-packages/printhub" -name __pycache__ -type d -prune -exec rm -rf {} +
   printf '%s\n' '#!/bin/sh' 'exec python -m printhub "$@"' > "$pkgdir/usr/bin/printhub"
   chmod 755 "$pkgdir/usr/bin/printhub"
   install -Dm644 packaging/printhub.desktop "$pkgdir/usr/share/applications/printhub.desktop"
