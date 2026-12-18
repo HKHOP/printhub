@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..core import cups
+from .refresh import RefreshRunner
 
 
 class PrintersTab(QWidget):
@@ -43,12 +44,16 @@ class PrintersTab(QWidget):
         return item.data(Qt.ItemDataRole.UserRole) if item else None
 
     def refresh(self):
+        # Background query — lpstat/discovery can take seconds on a
+        # sleeping/offline printer; never block the UI thread.
+        if not hasattr(self, "_runner"):
+            self._runner = RefreshRunner(self)
+        self._runner.run(
+            "printers", on_finished=self._apply_printers,
+            on_failed=lambda m: self._status(f"Could not list printers: {m}"))
+
+    def _apply_printers(self, printers):
         self.list.clear()
-        try:
-            printers = cups.list_printers()
-        except Exception as e:
-            self._status(f"Could not list printers: {e}")
-            return
         for p in printers:
             bits = []
             if p.is_default:
@@ -75,7 +80,7 @@ class PrintersTab(QWidget):
         if not name:
             return
         try:
-            cups.set_default_printer(name)
+            cups.set_default_printer(name)  # quick local op, safe on UI thread
             self._status(f"{name} is now the default printer.")
             self.refresh()
         except Exception as e:

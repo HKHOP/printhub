@@ -13,6 +13,7 @@ from PyQt6.QtWidgets import (
 
 from ..core import cups
 from .workers import PrintWorker
+from .refresh import RefreshRunner
 
 FILE_FILTER = (
     "Printable files (*.pdf *.png *.jpg *.jpeg *.bmp *.gif *.tif *.tiff "
@@ -87,6 +88,7 @@ class PrintTab(QWidget):
         box = QWidget()
         form = QFormLayout(box)
 
+        self._runner = RefreshRunner(self)
         self.dest_combo = QComboBox()
         self.refresh_printers()
         form.addRow("Printer:", self.dest_combo)
@@ -122,10 +124,16 @@ class PrintTab(QWidget):
         return box
 
     def refresh_printers(self):
+        if not hasattr(self, "_runner"):
+            self._runner = RefreshRunner(self)
+        self._runner.run("printers", on_finished=self._apply_destinations,
+                         on_failed=lambda m: self._status(f"Could not list printers: {m}"))
+
+    def _apply_destinations(self, printers):
         current = self.dest_combo.currentText()
         self.dest_combo.clear()
-        names = [p.name for p in cups.list_printers()]
-        default = cups.default_printer_name()
+        names = [p.name for p in printers]
+        default = next((p.name for p in printers if p.is_default), "")
         self.dest_combo.addItems(names)
         if current in names:
             self.dest_combo.setCurrentText(current)

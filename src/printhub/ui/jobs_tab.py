@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from ..core import cups
+from .refresh import RefreshRunner
 
 
 class JobsTab(QWidget):
@@ -34,14 +35,16 @@ class JobsTab(QWidget):
         self.refresh()
 
     def refresh(self):
+        if not hasattr(self, "_runner"):
+            self._runner = RefreshRunner(self)
+        self._runner.run(
+            "jobs", on_finished=self._apply_jobs,
+            on_failed=lambda m: self._status(f"Could not read job queue: {m}"))
+
+    def _apply_jobs(self, jobs):
         current = self.list.currentItem()
         current_id = current.data(Qt.ItemDataRole.UserRole) if current else None
         self.list.clear()
-        try:
-            jobs = cups.list_jobs()
-        except Exception as e:
-            self._status(f"Could not read job queue: {e}")
-            return
         for job in jobs:
             size_kb = f"{job.size // 1024} KB" if job.size else ""
             text = "  —  ".join(x for x in (job.job_id, job.user, size_kb, job.submitted) if x)

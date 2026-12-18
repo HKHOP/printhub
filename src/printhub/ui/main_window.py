@@ -15,7 +15,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("PrintHub")
-        self.setWindowIcon(QIcon.fromTheme("printer"))
+        self.setWindowIcon(QIcon.fromTheme("printhub", QIcon.fromTheme("printer")))
         self.resize(920, 640)
 
         self.tabs = QTabWidget()

@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="PrintHub">
+  <title>PrintHub</title>
+  <defs>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3daee9"/>
+      <stop offset="1" stop-color="#1d8fe0"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#eef3f8"/>
+    </linearGradient>
+    <linearGradient id="scanbar" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb02e"/>
+      <stop offset="1" stop-color="#ff8a00"/>
+    </linearGradient>
+    <linearGradient id="face" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b3f55"/>
+      <stop offset="1" stop-color="#223242"/>
+    </linearGradient>
+  </defs>
+
+  <!-- input paper (behind printer body) -->
+  <rect x="34" y="6" width="60" height="46" rx="4" fill="url(#paper)" stroke="#cfd8e3" stroke-width="2"/>
+  <rect x="42" y="16" width="44" height="6" rx="3" fill="#9db8d2"/>
+  <rect x="42" y="28" width="44" height="6" rx="3" fill="#c3d4e6"/>
+  <rect x="42" y="40" width="30" height="6" rx="3" fill="#c3d4e6"/>
+
+  <!-- printer body -->
+  <rect x="18" y="34" width="92" height="52" rx="10" fill="url(#body)"/>
+  <rect x="18" y="34" width="92" height="52" rx="10" fill="none" stroke="#1476c6" stroke-width="2"/>
+
+  <!-- control panel -->
+  <rect x="26" y="42" width="76" height="16" rx="5" fill="url(#face)"/>
+  <circle cx="34" cy="50" r="3.2" fill="#3ae374"/>
+  <circle cx="45" cy="50" r="3.2" fill="#ffd32a"/>
+  <rect x="54" y="46" width="40" height="8" rx="4" fill="#9fc7e8" opacity="0.85"/>
+
+  <!-- output slot + page -->
+  <rect x="30" y="66" width="68" height="10" rx="5" fill="#0f2c47"/>
+  <rect x="36" y="72" width="56" height="34" rx="3" fill="url(#paper)" stroke="#cfd8e3" stroke-width="2"/>
+  <rect x="43" y="80" width="42" height="5" rx="2.5" fill="#7fb3dd"/>
+  <rect x="43" y="90" width="42" height="5" rx="2.5" fill="#b9d2ea"/>
+  <rect x="43" y="100" width="26" height="5" rx="2.5" fill="#b9d2ea"/>
+
+  <!-- scanner lid accent -->
+  <rect x="30" y="62" width="68" height="4" rx="2" fill="#ffffff" opacity="0.35"/>
+</svg>

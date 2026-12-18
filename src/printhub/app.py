@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+from pathlib import Path
 
 from PyQt6.QtCore import QTimer
 from PyQt6.QtGui import QIcon
@@ -11,6 +12,17 @@ from PyQt6.QtWidgets import QApplication, QStyleFactory
 
 from . import __app_name__
 from .ui.main_window import MainWindow
+
+
+def _app_icon() -> QIcon:
+    """Custom PrintHub icon: installed theme icon first, repo asset in dev."""
+    icon = QIcon.fromTheme("printhub")
+    if not icon.isNull():
+        return icon
+    asset = Path(__file__).resolve().parents[2] / "assets" / "printhub.svg"
+    if asset.exists():
+        return QIcon(str(asset))
+    return QIcon.fromTheme("printer")
 
 
 def _pick_style(app: QApplication) -> None:
@@ -27,6 +39,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName("HKHOP")
     app.setDesktopFileName("printhub")
     QIcon.setThemeName("breeze")
+    app.setWindowIcon(_app_icon())
     _pick_style(app)
 
     window = MainWindow()

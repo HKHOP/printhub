@@ -14,6 +14,7 @@ from PyQt6.QtWidgets import (
 
 from ..core import scanner
 from .workers import ScanWorker
+from .refresh import RefreshRunner
 
 
 class ScanTab(QWidget):
@@ -74,17 +75,24 @@ class ScanTab(QWidget):
         for b in (self.btn_scan, self.btn_png, self.btn_pdf):
             b.setEnabled(enabled)
 
+    def _ensure_runner(self):
+        if not hasattr(self, "_runner"):
+            self._runner = RefreshRunner(self)
+        return self._runner
+
     def refresh_devices(self):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            devices = scanner.list_scanners()
-        except Exception as e:
-            QApplication.restoreOverrideCursor()
-            self.device_combo.clear()
-            self.hint_label.setText(str(e))
-            self._set_scan_controls(False)
-            return
-        QApplication.restoreOverrideCursor()
+        # scanimage -L can take ~10s+ while probing the network —
+        # run it in the background, never on the UI thread.
+        self._ensure_runner().run(
+            "scanners", on_finished=self._apply_devices,
+            on_failed=self._devices_failed)
+
+    def _devices_failed(self, message: str):
+        self.device_combo.clear()
+        self.hint_label.setText(message)
+        self._set_scan_controls(False)
+
+    def _apply_devices(self, devices):
         self.device_combo.clear()
         for s in devices:
             self.device_combo.addItem(s.label, s.device)

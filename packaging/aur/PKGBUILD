@@ -1,7 +1,7 @@
 # Maintainer: HKHOP <muhaiman740@gmail.com>
 pkgname=printhub
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="One-window printer hub: list/set CUPS printers, print docs/images/PDFs, scan via SANE"
 arch=('any')
 url="https://github.com/HKHOP/printhub"
@@ -10,15 +10,14 @@ depends=('python' 'python-pyqt6' 'pillow' 'cups' 'poppler' 'ghostscript' 'sane')
 optdepends=('sane-airscan: network (AirScan/eSCL) scanners'
             'cups-pdf: print-to-PDF virtual printer')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/HKHOP/printhub/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')  # filled from the published v0.1.0 tarball checksum at submit time
+sha256sums=('bd805527601a20f8073d28dda69f398f14f121fc19087d9811b96bacec3ce96d')
 
 package() {
   cd "$srcdir/$pkgname-$pkgver"
+  mkdir -p "$pkgdir/usr/bin"
   python -m pip install --no-deps --target="$pkgdir/usr/lib/python3/site-packages" .
-  install -Dm755 /dev/stdin "$pkgdir/usr/bin/printhub" <<'EOF'
-#!/bin/sh
-exec python -m printhub "$@"
-EOF
+  printf '%s\n' '#!/bin/sh' 'exec python -m printhub "$@"' > "$pkgdir/usr/bin/printhub"
+  chmod 755 "$pkgdir/usr/bin/printhub"
   install -Dm644 packaging/printhub.desktop "$pkgdir/usr/share/applications/printhub.desktop"
   # Icon: drop assets/printhub.svg in at release time (falls back to theme "printer").
   if [ -f assets/printhub.svg ]; then

@@ -1,10 +1,51 @@
-"""Background workers so printing/scanning never freeze the window."""
+"""Background workers so printing/scanning/refreshing never freeze the window.
+
+Refresh jobs run on the global QThreadPool via QRunnable: lpstat/lpinfo/
+scanimage can each take seconds (network discovery, sleeping printers),
+so they must never run synchronously in a UI slot.
+"""
 
 from __future__ import annotations
 
-from PyQt6.QtCore import QObject, pyqtSignal
+from PyQt6.QtCore import QObject, QRunnable, pyqtSignal
 
 from ..core import cups, scanner
+
+
+class _Signals(QObject):
+    finished = pyqtSignal(str, object)   # (kind, payload)
+    failed = pyqtSignal(str, str)        # (kind, error message)
+
+
+class RefreshRunnable(QRunnable):
+    """One CUPS/SANE query on a pool thread; results via signals (UI thread)."""
+
+    def __init__(self, kind: str, signals: _Signals):
+        super().__init__()
+        self.kind = kind
+        self.signals = signals
+
+    def run(self):
+        # The owning tab may be destroyed while a query is in flight
+        # (app closing) — emitting to a deleted QObject would crash.
+        try:
+            if self.kind == "printers":
+                payload = cups.list_printers()
+            elif self.kind == "jobs":
+                payload = cups.list_jobs()
+            elif self.kind == "scanners":
+                payload = scanner.list_scanners()
+            else:
+                payload = None
+            try:
+                self.signals.finished.emit(self.kind, payload)
+            except RuntimeError:
+                pass
+        except Exception as e:
+            try:
+                self.signals.failed.emit(self.kind, str(e))
+            except RuntimeError:
+                pass
 
 
 class PrintWorker(QObject):
