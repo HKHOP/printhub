@@ -81,7 +81,7 @@ PYTHONPATH=src python -m printhub
 
 ## Project status
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md). Current release: v0.1.2.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md). Current release: v0.1.4.
 
 ## License
 

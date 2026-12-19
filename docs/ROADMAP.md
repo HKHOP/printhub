@@ -2,7 +2,7 @@
 
 ## Current release
 
-v0.1.2 implements the Printers, Print, Jobs, and Scan tabs. Network discovery,
+v0.1.4 implements the Printers, Print, Jobs, and Scan tabs. Network discovery,
 queue mutations, printing, scanning, and device refreshes run in background
 workers. Jobs poll only while their tab is open.
 
