@@ -10,7 +10,7 @@ depends=('python' 'python-pyqt6' 'python-pillow' 'cups' 'poppler' 'ghostscript' 
 optdepends=('sane-airscan: network (AirScan/eSCL) scanners'
             'cups-pdf: print-to-PDF virtual printer')
 source=("$pkgname-$pkgver.tar.gz::https://github.com/HKHOP/printhub/archive/refs/tags/v$pkgver.tar.gz")
-sha256sums=('SKIP')
+sha256sums=('69b31878302a709853d6ebad898b2d4e2cce6970118148fe35c95d09db3d1628')
 
 package() {
   cd "$srcdir/$pkgname-$pkgver"
