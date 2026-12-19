@@ -31,6 +31,7 @@ The project wraps system tools; it does not reimplement CUPS or SANE.
   checksum of that exact generated tag archive (`sha256sum` after downloading
   `https://github.com/HKHOP/printhub/archive/refs/tags/v<VERSION>.tar.gz`).
   The v0.1.3 checksum was `740e6839c53ce24132b6684f1d5b6d16ea1117be16b282193b9c03cf97a98acd`.
+  The v0.1.5 checksum is `a656bf84319d7e8e268ca3a5305ff11399d8f6e4dc654f3f48cc88891e97fa4e`.
 - The PKGBUILD must install into Python's active `purelib` path (use
   `sysconfig.get_path("purelib")`), not a hard-coded `/usr/lib/python3/site-packages`.
   The hard-coded path made v0.1.3 fail to launch under Python 3.14.
