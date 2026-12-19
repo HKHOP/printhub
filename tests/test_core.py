@@ -5,14 +5,18 @@ Run:  PYTHONPATH=src python -m unittest discover -s tests -v
 
 import tempfile
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 from printhub.core.cups import (
     _clean_queue_name,
     _display_name_from_uri,
     build_print_files,
+    print_files,
+    list_jobs,
+    _run,
 )
-from printhub.core.scanner import SCAN_MODES, Scanner, _dedup_scanners
+from printhub.core.scanner import SCAN_MODES, Scanner, _dedup_scanners, copy_scan
 
 
 class TestQueueNames(unittest.TestCase):
@@ -91,6 +95,48 @@ class TestScannerDedup(unittest.TestCase):
                     "a eSCL Brother MFC ip=192.168.0.122"),
         ]
         self.assertEqual(len(_dedup_scanners(two)), 2)
+
+
+class TestCommandHandling(unittest.TestCase):
+    @patch("printhub.core.cups.subprocess.run")
+    def test_missing_tool_has_install_hint(self, run):
+        run.side_effect = FileNotFoundError
+        with self.assertRaisesRegex(RuntimeError, "Install cups"):
+            _run(["lpstat", "-p"])
+
+    @patch("printhub.core.cups.subprocess.run")
+    def test_timeout_is_actionable(self, run):
+        import subprocess
+        run.side_effect = subprocess.TimeoutExpired(["lp"], 12)
+        with self.assertRaisesRegex(RuntimeError, "within 12 seconds"):
+            _run(["lp"], timeout=12)
+
+    @patch("printhub.core.cups._run_checked", return_value="request id is Canon-4")
+    def test_print_command_options(self, run):
+        print_files(["a.pdf"], "Canon", copies=2, color=False,
+                    media="A4", fit_to_page=True)
+        args = run.call_args.args[0]
+        self.assertEqual(args[:5], ["lp", "-d", "Canon", "-n", "2"])
+        self.assertIn("print-color-mode=monochrome", args)
+        self.assertIn("media=A4", args)
+        self.assertIn("fit-to-page", args)
+
+    @patch("printhub.core.cups._run")
+    def test_job_parser_ignores_malformed_rows(self, run):
+        from unittest.mock import Mock
+        run.return_value = Mock(returncode=0, stdout="printer\nCanon-3 owner 4096 Tue 12:00\n")
+        jobs = list_jobs()
+        self.assertEqual(len(jobs), 1)
+        self.assertEqual((jobs[0].job_id, jobs[0].size), ("Canon-3", 4096))
+
+
+class TestScanCopy(unittest.TestCase):
+    def test_copy_streams_file_contents(self):
+        with tempfile.TemporaryDirectory() as folder:
+            src, dst = Path(folder) / "scan.png", Path(folder) / "out.png"
+            src.write_bytes(b"sample image bytes")
+            self.assertEqual(copy_scan(src, dst), dst)
+            self.assertEqual(dst.read_bytes(), src.read_bytes())
 
 
 if __name__ == "__main__":

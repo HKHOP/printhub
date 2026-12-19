@@ -18,6 +18,8 @@ import socket
 import ssl
 import subprocess
 import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -28,7 +30,16 @@ from urllib.parse import unquote, urlparse
 
 
 def _run(args: list[str], timeout: int = 60) -> subprocess.CompletedProcess:
-    return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    try:
+        return subprocess.run(args, capture_output=True, text=True, timeout=timeout)
+    except FileNotFoundError as e:
+        tool = args[0]
+        packages = {"lp": "cups", "lpstat": "cups", "lpadmin": "cups",
+                    "lpoptions": "cups", "cancel": "cups", "lpinfo": "cups",
+                    "pdftoppm": "poppler"}
+        raise RuntimeError(f"Required command '{tool}' is unavailable. Install {packages.get(tool, tool)}.") from e
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError(f"'{args[0]}' did not respond within {timeout} seconds.") from e
 
 
 def _run_checked(args: list[str], timeout: int = 60) -> str:
@@ -80,7 +91,9 @@ class DiscoveredPrinter:
 def default_printer_name() -> str:
     proc = _run(["lpstat", "-d"])
     if proc.returncode != 0:
-        return ""
+        if "no system default destination" in (proc.stderr + proc.stdout).lower():
+            return ""
+        raise RuntimeError((proc.stderr or proc.stdout or "Could not read default printer.").strip())
     # "system default destination: Canon-G3060"
     return proc.stdout.split(":", 1)[-1].strip()
 
@@ -89,6 +102,8 @@ def list_printers() -> list[Printer]:
     """List CUPS queues with a best-effort state string."""
     default = default_printer_name()
     proc = _run(["lpstat", "-p"])
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "Could not list printers.").strip())
     printers: dict[str, Printer] = {}
     for line in proc.stdout.splitlines():
         line = line.strip()
@@ -134,6 +149,8 @@ def add_printer(queue_name: str, device_uri: str) -> str:
 
 def list_jobs() -> list[Job]:
     proc = _run(["lpstat", "-o"])
+    if proc.returncode != 0 and "no entries" not in (proc.stderr + proc.stdout).lower():
+        raise RuntimeError((proc.stderr or proc.stdout or "Could not list print jobs.").strip())
     jobs: list[Job] = []
     for line in proc.stdout.splitlines():
         parts = line.split()
@@ -184,6 +201,8 @@ def _display_name_from_uri(uri: str) -> str:
 def discover_printers() -> list[DiscoveredPrinter]:
     """Find network printers via CUPS backends; fix broken ipps endpoints."""
     proc = _run(["lpinfo", "-v"], timeout=30)
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "Could not discover printers.").strip())
     found: dict[str, DiscoveredPrinter] = {}
     for line in proc.stdout.splitlines():
         parts = line.split()
@@ -229,37 +248,115 @@ def add_discovered(printer: DiscoveredPrinter) -> str:
 # --------------------------------------------------------------------------
 
 
+class OperationCancelled(RuntimeError):
+    """Raised when the user cancels a print or scan operation."""
+
+
+def _run_cancellable(args: list[str], timeout: int, cancel_event,
+                     progress=None, page_dir: Path | None = None,
+                     page_count: int = 0, page_pattern: str = "page-*.png") -> str:
+    with tempfile.TemporaryFile(mode="w+t") as stdout_file, tempfile.TemporaryFile(mode="w+t") as stderr_file:
+        try:
+            proc = subprocess.Popen(args, stdout=stdout_file,
+                                    stderr=stderr_file, text=True)
+        except FileNotFoundError as e:
+            raise RuntimeError(f"Required command '{args[0]}' is unavailable.") from e
+        started = time.monotonic()
+        last_progress = 0.0
+        while proc.poll() is None:
+            if cancel_event and cancel_event.is_set():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                raise OperationCancelled("Operation cancelled.")
+            if time.monotonic() - started > timeout:
+                proc.kill()
+                proc.wait()
+                raise RuntimeError(f"'{args[0]}' did not respond within {timeout} seconds.")
+            now = time.monotonic()
+            if progress and page_dir and page_count and now - last_progress >= 1:
+                done = len(list(page_dir.glob(page_pattern)))
+                progress(min(95, int(done * 95 / page_count)))
+                last_progress = now
+            time.sleep(0.15)
+        stdout_file.seek(0)
+        stderr_file.seek(0)
+        stdout = stdout_file.read()
+        stderr = stderr_file.read()
+    if proc.returncode:
+        raise RuntimeError(stderr.strip() or f"Command failed: {' '.join(args)}")
+    if progress:
+        progress(100)
+    return stdout
+
+
 def render_pdf_pages(pdf_path: str | Path, dpi: int = 200,
-                     work_dir: str | Path | None = None) -> list[str]:
+                     work_dir: str | Path | None = None, cancel_event=None,
+                     progress=None, prefix_name: str = "page") -> list[str]:
     """Render every PDF page to PNG. Returns sorted page image paths."""
     out_dir = Path(work_dir) if work_dir else Path(tempfile.mkdtemp(prefix="printhub-"))
     out_dir.mkdir(parents=True, exist_ok=True)
-    prefix = out_dir / "page"
-    _run_checked(["pdftoppm", "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
-                 timeout=300)
-    return [str(p) for p in sorted(out_dir.glob("page-*.png"))]
+    prefix = out_dir / prefix_name
+    if cancel_event and cancel_event.is_set():
+        raise OperationCancelled("Operation cancelled.")
+    page_count = 0
+    try:
+        info = _run_checked(["pdfinfo", str(pdf_path)], timeout=30)
+        match = re.search(r"^Pages:\s+(\d+)", info, re.MULTILINE)
+        page_count = int(match.group(1)) if match else 0
+    except RuntimeError:
+        pass
+    try:
+        _run_cancellable(["pdftoppm", "-png", "-r", str(dpi), str(pdf_path), str(prefix)],
+                         300, cancel_event, progress, out_dir, page_count,
+                         f"{prefix_name}-*.png")
+    except Exception:
+        for page in out_dir.glob("page-*.png"):
+            page.unlink(missing_ok=True)
+        raise
+    return [str(p) for p in sorted(out_dir.glob(f"{prefix_name}-*.png"))]
 
 
 def build_print_files(files: list[str], render_pdfs: bool,
-                      reverse_order: bool) -> tuple[list[str], tempfile.TemporaryDirectory | None]:
+                      reverse_order: bool, cancel_event=None, progress=None) -> tuple[list[str], tempfile.TemporaryDirectory | None]:
     """Expand PDFs to page images when requested; apply tray order flip."""
     tmp: tempfile.TemporaryDirectory | None = None
     expanded: list[str] = []
-    for f in files:
-        if render_pdfs and f.lower().endswith(".pdf"):
-            if tmp is None:
-                tmp = tempfile.TemporaryDirectory(prefix="printhub-pdf-")
-            expanded.extend(render_pdf_pages(f, work_dir=tmp.name))
-        else:
-            expanded.append(f)
+    pdfs = [f for f in files if render_pdfs and f.lower().endswith(".pdf")]
+    pdf_index = 0
+    try:
+        for f in files:
+            if render_pdfs and f.lower().endswith(".pdf"):
+                if cancel_event and cancel_event.is_set():
+                    raise OperationCancelled("Operation cancelled.")
+                if tmp is None:
+                    tmp = tempfile.TemporaryDirectory(prefix="printhub-pdf-")
+                pdf_index += 1
+                def update(value, index=pdf_index):
+                    if progress:
+                        progress(int(((index - 1) + value / 100) * 90 / len(pdfs)))
+                expanded.extend(render_pdf_pages(f, work_dir=tmp.name,
+                                                 cancel_event=cancel_event, progress=update,
+                                                 prefix_name=f"page-{pdf_index}"))
+            else:
+                expanded.append(f)
+    except Exception:
+        if tmp is not None:
+            tmp.cleanup()
+        raise
     if reverse_order:
         expanded.reverse()
+    if progress:
+        progress(92 if pdfs else 0)
     return expanded, tmp
 
 
 def print_files(files: list[str], destination: str, copies: int = 1,
                 color: bool = True, media: str | None = None,
-                fit_to_page: bool = True) -> str:
+                fit_to_page: bool = True, cancel_event=None, progress=None) -> str:
     """Submit files to CUPS with `lp`. Returns the job id line."""
     if not files:
         raise RuntimeError("No files to print.")
@@ -270,5 +367,9 @@ def print_files(files: list[str], destination: str, copies: int = 1,
     if fit_to_page:
         args += ["-o", "fit-to-page"]
     args += list(files)
-    out = _run_checked(args, timeout=300)
+    out = _run_cancellable(args, 300, cancel_event,
+                           progress=(lambda value: progress(92 + int(value * 0.08))
+                                     if progress else None))
+    if progress:
+        progress(100)
     return out.strip()

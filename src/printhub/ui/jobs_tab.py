@@ -31,7 +31,7 @@ class JobsTab(QWidget):
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.refresh)
-        self._timer.start(3000)
+        self._timer.setInterval(5000)
         self.refresh()
 
     def refresh(self):
@@ -40,6 +40,13 @@ class JobsTab(QWidget):
         self._runner.run(
             "jobs", on_finished=self._apply_jobs,
             on_failed=lambda m: self._status(f"Could not read job queue: {m}"))
+
+    def set_active(self, active: bool):
+        if active:
+            self._timer.start()
+            self.refresh()
+        else:
+            self._timer.stop()
 
     def _apply_jobs(self, jobs):
         current = self.list.currentItem()

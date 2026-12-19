@@ -8,7 +8,7 @@ from PyQt6.QtCore import QThread, Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QCheckBox, QComboBox, QFileDialog, QFormLayout, QHBoxLayout, QListWidget,
-    QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget,
+    QMessageBox, QPushButton, QSpinBox, QVBoxLayout, QWidget, QProgressBar,
 )
 
 from ..core import cups
@@ -44,7 +44,17 @@ class PrintTab(QWidget):
         self.btn_print = QPushButton(QIcon.fromTheme("document-print"), "Print")
         self.btn_print.setMinimumHeight(40)
         self.btn_print.clicked.connect(self.start_printing)
-        layout.addWidget(self.btn_print)
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 100)
+        self.progress.hide()
+        self.btn_cancel = QPushButton("Cancel")
+        self.btn_cancel.hide()
+        self.btn_cancel.clicked.connect(self.cancel_printing)
+        action_row = QHBoxLayout()
+        action_row.addWidget(self.btn_print)
+        action_row.addWidget(self.btn_cancel)
+        layout.addLayout(action_row)
+        layout.addWidget(self.progress)
 
     # -- files ------------------------------------------------------------
     def _files_box(self) -> QWidget:
@@ -111,10 +121,10 @@ class PrintTab(QWidget):
         form.addRow("", self.fit_check)
 
         self.render_check = QCheckBox("Print PDFs as rendered images (fixes blank-page PDFs)")
-        self.render_check.setChecked(True)
+        self.render_check.setChecked(False)
         self.render_check.setToolTip(
-            "Some PDFs come out blank through CUPS's PDF filter. Rendering each "
-            "page to an image first always works.")
+            "Enable this fallback for PDFs that print blank through CUPS. It uses "
+            "more time and temporary disk space than direct printing.")
         form.addRow("", self.render_check)
 
         self.reverse_check = QCheckBox("Reverse order (face-up tray: first page ends on top)")
@@ -150,9 +160,16 @@ class PrintTab(QWidget):
         if not dest:
             QMessageBox.information(self, "No printer", "No printer selected. Add one in the Printers tab.")
             return
+        missing = [p for p in files if not Path(p).is_file()]
+        if missing:
+            QMessageBox.warning(self, "File not found", "These files are unavailable:\n" + "\n".join(missing[:8]))
+            return
         media = self.media_combo.currentData()
         self.btn_print.setEnabled(False)
         self.btn_print.setText("Printing…")
+        self.progress.setValue(0)
+        self.progress.show()
+        self.btn_cancel.show()
         self._worker = PrintWorker(
             files=files, destination=dest,
             copies=self.copies_spin.value(),
@@ -165,14 +182,35 @@ class PrintTab(QWidget):
         self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._on_done)
         self._worker.failed.connect(self._on_failed)
+        self._worker.cancelled.connect(self._on_cancelled)
+        self._worker.progress.connect(self._on_progress)
         self._worker.finished.connect(self._thread.quit)
         self._worker.failed.connect(self._thread.quit)
+        self._worker.cancelled.connect(self._thread.quit)
         self._thread.start()
         self._status(f"Sending {len(files)} file(s) to {dest}…")
 
     def _reset_button(self):
         self.btn_print.setEnabled(True)
         self.btn_print.setText("Print")
+        self.btn_cancel.hide()
+        self.btn_cancel.setEnabled(True)
+        self.progress.hide()
+
+    def _on_progress(self, value: int, message: str):
+        self.progress.setValue(value)
+        self._status(message)
+
+    def cancel_printing(self):
+        if self._worker:
+            self.btn_cancel.setEnabled(False)
+            self._status("Cancelling print operation…")
+            self._worker.cancel()
+
+    def _on_cancelled(self):
+        self._reset_button()
+        self.btn_cancel.setEnabled(True)
+        self._status("Print operation cancelled.")
 
     def _on_done(self, result: str):
         self._reset_button()
@@ -181,5 +219,6 @@ class PrintTab(QWidget):
 
     def _on_failed(self, error: str):
         self._reset_button()
+        self.btn_cancel.setEnabled(True)
         self._status("Printing failed.")
         QMessageBox.critical(self, "Print failed", error)

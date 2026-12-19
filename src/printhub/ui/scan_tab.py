@@ -6,10 +6,10 @@ from datetime import datetime
 from pathlib import Path
 
 from PyQt6.QtCore import QThread, Qt
-from PyQt6.QtGui import QIcon, QPixmap
+from PyQt6.QtGui import QIcon, QImageReader, QPixmap
 from PyQt6.QtWidgets import (
     QFileDialog, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
-    QScrollArea, QVBoxLayout, QWidget, QApplication, QComboBox,
+    QScrollArea, QVBoxLayout, QWidget, QApplication, QComboBox, QProgressBar,
 )
 
 from ..core import scanner
@@ -59,13 +59,20 @@ class ScanTab(QWidget):
         self.btn_scan = QPushButton(QIcon.fromTheme("scanner"), "Scan")
         self.btn_png = QPushButton("Save PNG…")
         self.btn_pdf = QPushButton("Save PDF…")
+        self.btn_cancel = QPushButton("Cancel")
+        self.progress = QProgressBar()
+        self.progress.setRange(0, 0)
+        self.progress.hide()
+        self.btn_cancel.hide()
         self.btn_scan.setMinimumHeight(36)
-        for b in (self.btn_refresh, self.btn_scan, self.btn_png, self.btn_pdf):
+        for b in (self.btn_refresh, self.btn_scan, self.btn_png, self.btn_pdf, self.btn_cancel):
             row.addWidget(b)
         layout.addLayout(row)
+        layout.addWidget(self.progress)
 
         self.btn_refresh.clicked.connect(self.refresh_devices)
         self.btn_scan.clicked.connect(self.start_scan)
+        self.btn_cancel.clicked.connect(self.cancel_scan)
         self.btn_png.clicked.connect(self.save_as_png)
         self.btn_pdf.clicked.connect(self.save_as_pdf)
         self._set_scan_controls(False)
@@ -110,10 +117,17 @@ class ScanTab(QWidget):
             QMessageBox.information(self, "No scanner", "Select a scanner first (or press Refresh).")
             return
         scans_dir = Path.home() / "Pictures" / "Scans"
-        scans_dir.mkdir(parents=True, exist_ok=True)
-        out = scans_dir / datetime.now().strftime("scan-%Y%m%d-%H%M%S.png")
+        dest, _ = QFileDialog.getSaveFileName(
+            self, "Save scanned page", str(scans_dir / datetime.now().strftime("scan-%Y%m%d-%H%M%S.png")),
+            "PNG image (*.png)")
+        if not dest:
+            return
+        out = Path(dest)
         self.btn_scan.setEnabled(False)
         self.btn_scan.setText("Scanning…")
+        self.btn_cancel.show()
+        self.btn_cancel.setEnabled(True)
+        self.progress.show()
         self._worker = ScanWorker(device, self.mode_combo.currentText(),
                                   int(self.res_combo.currentData()), str(out))
         self._thread = QThread()
@@ -121,16 +135,21 @@ class ScanTab(QWidget):
         self._thread.started.connect(self._worker.run)
         self._worker.finished.connect(self._on_done)
         self._worker.failed.connect(self._on_failed)
+        self._worker.cancelled.connect(self._on_cancelled)
+        self._worker.progress.connect(self._status)
         self._worker.finished.connect(self._thread.quit)
         self._worker.failed.connect(self._thread.quit)
+        self._worker.cancelled.connect(self._thread.quit)
         self._thread.start()
         self._status("Scanning…")
 
     def _on_done(self, path: str):
-        self.btn_scan.setEnabled(True)
-        self.btn_scan.setText("Scan")
+        self._reset_scan()
         self._last_scan = Path(path)
-        pix = QPixmap(path)
+        reader = QImageReader(path)
+        reader.setScaledSize(reader.size().scaled(
+            640, 640, Qt.AspectRatioMode.KeepAspectRatio))
+        pix = QPixmap.fromImageReader(reader)
         if not pix.isNull():
             self.preview.setPixmap(pix.scaled(
                 640, 640, Qt.AspectRatioMode.KeepAspectRatio,
@@ -140,10 +159,26 @@ class ScanTab(QWidget):
         self._status(f"Scanned → {path}")
 
     def _on_failed(self, error: str):
-        self.btn_scan.setEnabled(True)
-        self.btn_scan.setText("Scan")
+        self._reset_scan()
         self._status("Scanning failed.")
         QMessageBox.critical(self, "Scan failed", error)
+
+    def cancel_scan(self):
+        if self._worker:
+            self.btn_cancel.setEnabled(False)
+            self._status("Cancelling scan…")
+            self._worker.cancel()
+
+    def _on_cancelled(self):
+        self._reset_scan()
+        self._status("Scan cancelled.")
+
+    def _reset_scan(self):
+        self.btn_scan.setEnabled(True)
+        self.btn_scan.setText("Scan")
+        self.btn_cancel.hide()
+        self.btn_cancel.setEnabled(True)
+        self.progress.hide()
 
     def save_as_png(self):
         if not self._last_scan or not self._last_scan.exists():
@@ -151,7 +186,7 @@ class ScanTab(QWidget):
         dest, _ = QFileDialog.getSaveFileName(
             self, "Save scan as PNG", str(self._last_scan), "PNG image (*.png)")
         if dest:
-            Path(dest).write_bytes(self._last_scan.read_bytes())
+            scanner.copy_scan(self._last_scan, dest)
             self._status(f"Saved → {dest}")
 
     def save_as_pdf(self):

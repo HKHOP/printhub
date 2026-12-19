@@ -8,6 +8,10 @@ from __future__ import annotations
 
 import re
 import subprocess
+import shutil
+import tempfile
+import threading
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -65,11 +69,12 @@ def list_scanners() -> list[Scanner]:
         proc = subprocess.run(["scanimage", "-L"], capture_output=True,
                               text=True, timeout=60)
     except FileNotFoundError as e:
-        raise RuntimeError(
-            "SANE is not installed. Install it with: "
-            "sudo pacman -S sane sane-airscan"
-        ) from e
+        raise RuntimeError("scanimage is unavailable. Install SANE with: sudo pacman -S sane sane-airscan") from e
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError("Scanner discovery timed out. Check that the scanner is reachable, then retry.") from e
     scanners: list[Scanner] = []
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "Could not discover scanners.").strip())
     for line in proc.stdout.splitlines():
         m = re.search(r"device\s+`([^']+)'\s+is\s+(.*)", line)
         if m:
@@ -77,18 +82,53 @@ def list_scanners() -> list[Scanner]:
     return _dedup_scanners(scanners)
 
 
-def scan(device: str, mode_label: str, resolution: int, out_png: str | Path) -> Path:
+def scan(device: str, mode_label: str, resolution: int, out_png: str | Path,
+         cancel_event: threading.Event | None = None, progress=None) -> Path:
     """Scan one page to a PNG file. Returns the path."""
     mode = SCAN_MODES.get(mode_label, "Color")
     out = Path(out_png)
     out.parent.mkdir(parents=True, exist_ok=True)
     args = ["scanimage", "-d", device, "--format=png", "--mode", mode,
             "--resolution", str(resolution)]
-    with open(out, "wb") as fh:
-        proc = subprocess.run(args, stdout=fh, stderr=subprocess.PIPE,
-                              text=True, timeout=300)
+    started = time.monotonic()
+    try:
+        with open(out, "wb") as image, tempfile.TemporaryFile(mode="w+t") as errors:
+            try:
+                proc = subprocess.Popen(args, stdout=image, stderr=errors, text=True)
+            except FileNotFoundError as e:
+                raise RuntimeError("scanimage is unavailable. Install SANE with: sudo pacman -S sane sane-airscan") from e
+            if progress:
+                progress("Scanning…")
+            while proc.poll() is None:
+                if cancel_event and cancel_event.is_set():
+                    proc.terminate()
+                    try:
+                        proc.wait(timeout=2)
+                    except subprocess.TimeoutExpired:
+                        proc.kill()
+                        proc.wait()
+                    raise RuntimeError("Operation cancelled.")
+                if time.monotonic() - started > 300:
+                    proc.kill()
+                    proc.wait()
+                    raise RuntimeError("Scanning timed out after 5 minutes. Try a lower resolution or check the connection.")
+                time.sleep(0.5)
+            errors.seek(0)
+            error_text = errors.read()
+    except Exception:
+        out.unlink(missing_ok=True)
+        raise
     if proc.returncode != 0 or not out.exists() or out.stat().st_size == 0:
-        raise RuntimeError((proc.stderr or "scanimage failed").strip())
+        raise RuntimeError((error_text or "scanimage failed").strip())
+    return out
+
+
+def copy_scan(source: str | Path, destination: str | Path) -> Path:
+    """Copy large scan files without loading the full image into memory."""
+    out = Path(destination)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    with open(source, "rb") as src, open(out, "wb") as dst:
+        shutil.copyfileobj(src, dst, length=1024 * 1024)
     return out
 
 

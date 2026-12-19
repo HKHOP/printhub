@@ -8,7 +8,7 @@ print settings app died with "CUPS Server error", no KDE Printers module was
 installed, the direct PDF print came out blank, and there was no scanner
 software at all. PrintHub wraps the reliable command-line plumbing
 (`lp`/`lpstat`/CUPS, `pdftoppm`, Ghostscript, `scanimage`/SANE) in one
-simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
+simple Qt6/PyQt6 interface with Breeze styling on KDE.
 
 <!-- Badges will land once the GitHub repo is public. -->
 
@@ -20,9 +20,8 @@ simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
 - Some printers ship a broken secure IPP endpoint (`ipps://` TLS handshake
   fails) which makes GUI printer setup crash with a generic CUPS error.
   PrintHub detects this and falls back to plain IPP automatically.
-- Some PDFs print **blank** through CUPS's PDF filter. PrintHub renders
-  pages to images (`pdftoppm`) and prints those — with reversed page order
-  on face-up trays handled for you.
+- Some PDFs print **blank** through CUPS's PDF filter. An optional fallback
+  renders pages to images (`pdftoppm`) for those files.
 
 ## Features (v0.1)
 
@@ -30,7 +29,7 @@ simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
       add/delete queues (driverless *IPP Everywhere*, automatic broken-`ipps`
       fallback)
 - [x] **Print tab** — pick files (PDF, images, text), copies, color/B&W,
-      A4 / **A4 Borderless**, fit-to-page; PDF-as-images smart fallback
+      A4 / **A4 Borderless**, fit-to-page; optional PDF-as-images fallback
 - [x] **Jobs tab** — live queue; cancel jobs
 - [x] **Scan tab** — scan via SANE (AirScan/eSCL), preview, save PNG/PDF
 - [x] Works on any CUPS + SANE system, KDE or GNOME — Qt6/Breeze styling
@@ -43,13 +42,14 @@ simple GTK4 interface — the Linux equivalent of a vendor "PRINT" app.
 | `cups` | printing (`lp`, `lpstat`) |
 | `poppler` | `pdftoppm` PDF rendering |
 | `ghostscript` | CUPS raster filter |
-| `sane` + `sane-airscan` | scanning (`scanimage`) |
+| `sane` | scanning (`scanimage`) |
+| `sane-airscan` | network AirScan/eSCL scanners (optional) |
 | `python-pyqt6`, `breeze` | GUI (Qt6; Breeze style/icons on KDE) |
 | `pillow` | scan → PDF conversion |
 
 ## Install
 
-### Arch / CachyOS (AUR — planned)
+### Arch / CachyOS (AUR)
 
 ```sh
 paru -S printhub        # or yay -S printhub
@@ -81,8 +81,7 @@ PYTHONPATH=src python -m printhub
 
 ## Project status
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md). v0.1.0 ships all four tabs;
-developed and smoke-tested on a real Canon G3060 (CachyOS, KDE Plasma 6).
+See [`docs/ROADMAP.md`](docs/ROADMAP.md). Current release: v0.1.2.
 
 ## License
 

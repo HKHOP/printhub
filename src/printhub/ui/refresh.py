@@ -35,13 +35,13 @@ class RefreshRunner:
             handlers[1](message)
 
     # -- public API -------------------------------------------------------
-    def run(self, kind: str, on_finished=None, on_failed=None) -> bool:
+    def run(self, kind: str, on_finished=None, on_failed=None, action=None) -> bool:
         """Start a background refresh. Returns False if already in flight."""
         if kind in self._busy:
             return False
         self._busy.add(kind)
         self._handlers[kind] = (on_finished, on_failed)
-        QThreadPool.globalInstance().start(RefreshRunnable(kind, self.signals))
+        QThreadPool.globalInstance().start(RefreshRunnable(kind, self.signals, action))
         return True
 
     def is_busy(self, kind: str) -> bool:

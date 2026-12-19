@@ -41,7 +41,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(message)
 
     def _on_tab_changed(self, _index: int):
-        # Keep lists fresh when the user switches tabs.
-        self.printers_tab.refresh()
-        self.print_tab.refresh_printers()
-        self.jobs_tab.refresh()
+        # Refresh only the view the user opened. Queue polling runs only on Jobs.
+        self.jobs_tab.set_active(self.tabs.currentWidget() is self.jobs_tab)
+        if self.tabs.currentWidget() is self.printers_tab:
+            self.printers_tab.refresh()
+        elif self.tabs.currentWidget() is self.print_tab:
+            self.print_tab.refresh_printers()

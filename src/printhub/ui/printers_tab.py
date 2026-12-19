@@ -6,7 +6,7 @@ from PyQt6.QtCore import Qt
 from PyQt6.QtGui import QIcon
 from PyQt6.QtWidgets import (
     QHBoxLayout, QInputDialog, QListWidget, QListWidgetItem, QMessageBox,
-    QPushButton, QVBoxLayout, QWidget, QApplication,
+    QPushButton, QVBoxLayout, QWidget,
 )
 
 from ..core import cups
@@ -53,6 +53,7 @@ class PrintersTab(QWidget):
             on_failed=lambda m: self._status(f"Could not list printers: {m}"))
 
     def _apply_printers(self, printers):
+        selected = self._selected()
         self.list.clear()
         for p in printers:
             bits = []
@@ -70,6 +71,8 @@ class PrintersTab(QWidget):
                 font.setBold(True)
                 item.setFont(font)
             self.list.addItem(item)
+            if p.name == selected:
+                self.list.setCurrentItem(item)
         if not printers:
             self.list.addItem(QListWidgetItem(
                 QIcon.fromTheme("dialog-error"), "No printers found — use “Add Network Printer…”"))
@@ -79,22 +82,21 @@ class PrintersTab(QWidget):
         name = self._selected()
         if not name:
             return
-        try:
-            cups.set_default_printer(name)  # quick local op, safe on UI thread
-            self._status(f"{name} is now the default printer.")
-            self.refresh()
-        except Exception as e:
-            QMessageBox.critical(self, "Could not set default", str(e))
+        self._runner.run("set-default", on_finished=lambda _: self._defaulted(name),
+                         on_failed=lambda m: QMessageBox.critical(self, "Could not set default", m),
+                         action=lambda: cups.set_default_printer(name))
+        self._status(f"Setting {name} as default…")
+
+    def _defaulted(self, name):
+        self._status(f"{name} is now the default printer.")
+        self.refresh()
 
     def add_printer(self):
-        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
-        try:
-            found = cups.discover_printers()
-        except Exception as e:
-            QApplication.restoreOverrideCursor()
-            QMessageBox.critical(self, "Discovery failed", str(e))
-            return
-        QApplication.restoreOverrideCursor()
+        self._runner.run("discover", on_finished=self._choose_discovered,
+                         on_failed=lambda m: QMessageBox.critical(self, "Discovery failed", m))
+        self._status("Searching for network printers…")
+
+    def _choose_discovered(self, found):
         if not found:
             QMessageBox.information(
                 self, "No printers found",
@@ -107,12 +109,14 @@ class PrintersTab(QWidget):
         if not ok or not choice:
             return
         printer = found[labels.index(choice)]
-        try:
-            queue = cups.add_discovered(printer)
-            self._status(f"Added printer {queue} ({printer.uri}).")
-            self.refresh()
-        except Exception as e:
-            QMessageBox.critical(self, "Could not add printer", str(e))
+        self._runner.run("add-printer", on_finished=lambda queue: self._added(queue, printer),
+                         on_failed=lambda m: QMessageBox.critical(self, "Could not add printer", m),
+                         action=lambda: cups.add_discovered(printer))
+        self._status(f"Adding {printer.name}…")
+
+    def _added(self, queue, printer):
+        self._status(f"Added printer {queue} ({printer.uri}).")
+        self.refresh()
 
     def remove_printer(self):
         name = self._selected()
@@ -123,9 +127,11 @@ class PrintersTab(QWidget):
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No)
         if answer != QMessageBox.StandardButton.Yes:
             return
-        try:
-            cups.remove_printer(name)
-            self._status(f"Removed printer {name}.")
-            self.refresh()
-        except Exception as e:
-            QMessageBox.critical(self, "Could not remove printer", str(e))
+        self._runner.run("remove-printer", on_finished=lambda _: self._removed(name),
+                         on_failed=lambda m: QMessageBox.critical(self, "Could not remove printer", m),
+                         action=lambda: cups.remove_printer(name))
+        self._status(f"Removing {name}…")
+
+    def _removed(self, name):
+        self._status(f"Removed printer {name}.")
+        self.refresh()
