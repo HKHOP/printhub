@@ -82,6 +82,22 @@ def list_scanners() -> list[Scanner]:
     return _dedup_scanners(scanners)
 
 
+def validate_device(device: str, label: str = "") -> Scanner:
+    """Check that SANE can open a manually entered device identifier."""
+    if not device.strip():
+        raise RuntimeError("Enter a SANE device identifier.")
+    try:
+        proc = subprocess.run(["scanimage", "-d", device, "-A"],
+                              capture_output=True, text=True, timeout=20)
+    except FileNotFoundError as e:
+        raise RuntimeError("scanimage is unavailable. Install SANE with: sudo pacman -S sane") from e
+    except subprocess.TimeoutExpired as e:
+        raise RuntimeError("The scanner did not respond within 20 seconds.") from e
+    if proc.returncode != 0:
+        raise RuntimeError((proc.stderr or proc.stdout or "SANE could not open that device.").strip())
+    return Scanner(device=device.strip(), label=label.strip() or device.strip())
+
+
 def scan(device: str, mode_label: str, resolution: int, out_png: str | Path,
          cancel_event: threading.Event | None = None, progress=None) -> Path:
     """Scan one page to a PNG file. Returns the path."""

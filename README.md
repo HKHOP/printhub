@@ -31,6 +31,8 @@ simple Qt6/PyQt6 interface with Breeze styling on KDE.
 - [x] **Print tab** — pick files (PDF, images, text), copies, color/B&W,
       A4 / **A4 Borderless**, fit-to-page; optional PDF-as-images fallback
 - [x] **Jobs tab** — live queue; cancel jobs
+- [x] **Scanners tab** — discover SANE devices, add/remove devices, and set
+      PrintHub's default scanner
 - [x] **Scan tab** — scan via SANE (AirScan/eSCL), preview, save PNG/PDF
 - [x] Works on any CUPS + SANE system, KDE or GNOME — Qt6/Breeze styling
       so it looks native on KDE
@@ -81,7 +83,7 @@ PYTHONPATH=src python -m printhub
 
 ## Project status
 
-See [`docs/ROADMAP.md`](docs/ROADMAP.md). Current release: v0.1.4.
+See [`docs/ROADMAP.md`](docs/ROADMAP.md). Current release: v0.1.5.
 
 ## License
 

@@ -23,7 +23,7 @@ The project wraps system tools; it does not reimplement CUPS or SANE.
 ## Releases and package versions
 
 - GitHub source repository: `HKHOP/printhub`, default branch `main`.
-- Current release: **v0.1.4**. Keep `pyproject.toml`,
+- Current release: **v0.1.5**. Keep `pyproject.toml`,
   `src/printhub/__init__.py`, and `packaging/aur/PKGBUILD` versions aligned.
 - GitHub tags/releases and the configured pacman repository are separate. A
   GitHub release does **not** publish a package into the local pacman repo.
@@ -34,6 +34,9 @@ The project wraps system tools; it does not reimplement CUPS or SANE.
 - The PKGBUILD must install into Python's active `purelib` path (use
   `sysconfig.get_path("purelib")`), not a hard-coded `/usr/lib/python3/site-packages`.
   The hard-coded path made v0.1.3 fail to launch under Python 3.14.
+- Scanner management lives in `ui/scanners_tab.py`. Managed device IDs and the
+  PrintHub default are stored with `QSettings`; SANE backends remain authoritative
+  for actual device access. Manual IDs are checked by `scanimage -d ID -A`.
 - Pacman repository name: `printhub`. The development laptop config points to
   `file:///home/hkhop/print-hub-repo` (`/home/hkhop/print-hub-repo/printhub-repo.conf`).
   `pacman -Si printhub` reads the last synced database; after repository updates,

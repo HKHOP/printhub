@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from pathlib import Path
 
-from PyQt6.QtCore import QThread, Qt
+from PyQt6.QtCore import QThread, Qt, pyqtSignal
 from PyQt6.QtGui import QIcon, QImageReader, QPixmap
 from PyQt6.QtWidgets import (
     QFileDialog, QFormLayout, QHBoxLayout, QLabel, QMessageBox, QPushButton,
@@ -14,10 +14,11 @@ from PyQt6.QtWidgets import (
 
 from ..core import scanner
 from .workers import ScanWorker
-from .refresh import RefreshRunner
 
 
 class ScanTab(QWidget):
+    refresh_requested = pyqtSignal()
+
     def __init__(self, status):
         super().__init__()
         self._status = status
@@ -76,40 +77,35 @@ class ScanTab(QWidget):
         self.btn_png.clicked.connect(self.save_as_png)
         self.btn_pdf.clicked.connect(self.save_as_pdf)
         self._set_scan_controls(False)
-        self.refresh_devices()
 
     def _set_scan_controls(self, enabled: bool):
-        for b in (self.btn_scan, self.btn_png, self.btn_pdf):
-            b.setEnabled(enabled)
-
-    def _ensure_runner(self):
-        if not hasattr(self, "_runner"):
-            self._runner = RefreshRunner(self)
-        return self._runner
+        self.btn_scan.setEnabled(enabled)
+        has_scan = bool(self._last_scan and self._last_scan.exists())
+        self.btn_png.setEnabled(has_scan)
+        self.btn_pdf.setEnabled(has_scan)
 
     def refresh_devices(self):
-        # scanimage -L can take ~10s+ while probing the network —
-        # run it in the background, never on the UI thread.
-        self._ensure_runner().run(
-            "scanners", on_finished=self._apply_devices,
-            on_failed=self._devices_failed)
+        self.refresh_requested.emit()
 
-    def _devices_failed(self, message: str):
-        self.device_combo.clear()
-        self.hint_label.setText(message)
-        self._set_scan_controls(False)
-
-    def _apply_devices(self, devices):
+    def set_scanners(self, devices, default_device: str = ""):
+        current = self.device_combo.currentData()
         self.device_combo.clear()
         for s in devices:
             self.device_combo.addItem(s.label, s.device)
         found = len(devices) > 0
         self.hint_label.setVisible(not found)
+        self.hint_label.setText(
+            "No scanners added. Open the Scanners tab to discover or add a device."
+        )
+        if current and self.device_combo.findData(current) >= 0:
+            self.device_combo.setCurrentIndex(self.device_combo.findData(current))
+        elif default_device and self.device_combo.findData(default_device) >= 0:
+            self.device_combo.setCurrentIndex(self.device_combo.findData(default_device))
         self._set_scan_controls(found)
         if found:
             self._status(f"{len(devices)} scanner(s) found.")
         else:
-            self._status("No scanners found.")
+            self._status("No scanners added. Add one in the Scanners tab.")
 
     def start_scan(self):
         device = self.device_combo.currentData()
